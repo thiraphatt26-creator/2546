@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>คณิตคิดเลขเร็ว AR 🌟</title>
+<link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    font-family: 'Mali', cursive;
+    background: #1a0533;
+    touch-action: none;
+    user-select: none;
+  }
+
+  /* ---- Screen management ---- */
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.4s; }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ---- Animated gradient bg ---- */
+  .grad-bg {
+    background: linear-gradient(135deg, #1a0533 0%, #2d0b6b 30%, #0d1f6e 60%, #0a3d62 100%);
+    animation: bgShift 8s ease-in-out infinite alternate;
+  }
+  @keyframes bgShift {
+    0% { filter: hue-rotate(0deg); }
+    100% { filter: hue-rotate(30deg); }
+  }
+
+  /* ---- Stars bg ---- */
+  .stars { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+  .star { position: absolute; border-radius: 50%; background: white; animation: twinkle var(--d) ease-in-out infinite alternate; }
+  @keyframes twinkle { 0%{opacity:0.15;transform:scale(1)} 100%{opacity:1;transform:scale(1.4)} }
+
+  /* ---- Jelly button base ---- */
+  .jelly-btn {
+    font-family: 'Mali', cursive;
+    font-weight: 700;
+    border-radius: 30px;
+    border: 4px solid white;
+    cursor: pointer;
+    transition: transform 0.12s, box-shadow 0.12s;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 8px 0 rgba(0,0,0,0.35), 0 12px 20px rgba(0,0,0,0.25);
+    display: flex; align-items: center; justify-content: center;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+  }
+  .jelly-btn:active { transform: translateY(4px) scale(0.97); box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 6px 12px rgba(0,0,0,0.25); }
+  .jelly-btn::before { content:''; position:absolute; inset:0; background: linear-gradient(180deg, rgba(255,255,255,0.35) 0%, transparent 60%); border-radius: inherit; pointer-events:none; }
+
+  .btn-yellow { background: linear-gradient(180deg, #ffe94e, #f4a900); color: #5a3500; }
+  .btn-cyan   { background: linear-gradient(180deg, #4ef0ff, #0097b2); color: #00394a; }
+  .btn-pink   { background: linear-gradient(180deg, #ff7de0, #c2007c); color: #fff; }
+  .btn-purple { background: linear-gradient(180deg, #b57bff, #6200ea); color: #fff; }
+  .btn-green  { background: linear-gradient(180deg, #5dffa0, #009a44); color: #003d1a; }
+  .btn-orange { background: linear-gradient(180deg, #ffa040, #e05000); color: #fff; }
+
+  /* ---- Animations ---- */
+  @keyframes pop-correct {
+    0%{transform:scale(1)} 25%{transform:scale(1.3)} 60%{transform:scale(0.9)} 80%{transform:scale(1.1)} 100%{transform:scale(1)}
+  }
+  @keyframes shake-wrong {
+    0%,100%{transform:translateX(0)} 15%{transform:translateX(-10px)} 30%{transform:translateX(10px)} 45%{transform:translateX(-8px)} 60%{transform:translateX(8px)} 75%{transform:translateX(-4px)} 90%{transform:translateX(4px)}
+  }
+  .anim-correct { animation: pop-correct 0.5s ease forwards; }
+  .anim-wrong   { animation: shake-wrong 0.5s ease forwards; }
+
+  @keyframes float-up { 0%{transform:translateY(0) scale(1);opacity:1} 100%{transform:translateY(-80px) scale(0.5);opacity:0} }
+  .sparkle { position:absolute; pointer-events:none; font-size:1.4rem; animation: float-up 0.8s ease forwards; z-index:999; }
+
+  /* ---- Question card ---- */
+  .question-card {
+    background: linear-gradient(135deg, rgba(255,255,255,0.18), rgba(255,255,255,0.06));
+    border: 3px solid rgba(255,255,255,0.4);
+    border-radius: 28px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.3);
+  }
+
+  /* ---- Camera/AR screen ---- */
+  #ar-container {
+    position: relative;
+    width: 100%; height: 100%;
+    overflow: hidden;
+  }
+  #webcam {
+    position: absolute;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+  #overlay-canvas {
+    position: absolute;
+    width: 100%; height: 100%;
+    transform: scaleX(-1);
+    pointer-events: none;
+  }
+  #ui-layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 10px;
+    gap: 8px;
+    overflow: hidden;
+    max-height: 100vh;
+  }
+
+  /* ---- Cursor pointer ---- */
+  #cursor-dot {
+    position: absolute;
+    width: 36px; height: 36px;
+    pointer-events: none;
+    z-index: 100;
+    transform: translate(-50%, -50%);
+    font-size: 1.8rem;
+    display: none;
+    filter: drop-shadow(0 0 8px rgba(255,220,0,0.9));
+    animation: cursorPulse 1s ease-in-out infinite;
+  }
+  @keyframes cursorPulse { 0%,100%{transform:translate(-50%,-50%) scale(1)} 50%{transform:translate(-50%,-50%) scale(1.25)} }
+
+  /* ---- Hover ring ---- */
+  .hover-ring {
+    position: absolute;
+    inset: -6px;
+    border-radius: inherit;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .hover-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* ---- Progress dots ---- */
+  .progress-dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.6); transition: all 0.3s; }
+  .progress-dot.done { background: #ffe94e; border-color: #ffe94e; box-shadow: 0 0 8px #ffe94e; }
+  .progress-dot.active { background: white; border-color: white; box-shadow: 0 0 10px white; }
+
+  /* ---- Score badge ---- */
+  .score-badge {
+    background: linear-gradient(135deg, rgba(255,233,78,0.25), rgba(255,150,0,0.15));
+    border: 2px solid rgba(255,233,78,0.6);
+    border-radius: 20px;
+    backdrop-filter: blur(8px);
+  }
+
+  /* ---- Confetti ---- */
+  .confetti-piece {
+    position: fixed;
+    font-size: 1.6rem;
+    pointer-events: none;
+    z-index: 9999;
+    animation: confettiFall var(--dur) var(--delay) ease-in forwards;
+  }
+  @keyframes confettiFall {
+    0% { transform: translateY(-60px) rotate(0deg) scale(1); opacity: 1; }
+    80% { opacity: 1; }
+    100% { transform: translateY(110vh) rotate(var(--rot)) scale(0.8); opacity: 0; }
+  }
+
+  /* ---- Result screen ---- */
+  .result-star { font-size: 3rem; animation: starBounce 0.6s ease backwards; }
+  @keyframes starBounce { 0%{transform:scale(0) rotate(-30deg)} 60%{transform:scale(1.3) rotate(5deg)} 100%{transform:scale(1) rotate(0)} }
+
+  /* ---- Loading ---- */
+  .loading-ring { width: 70px; height: 70px; border: 6px solid rgba(255,255,255,0.2); border-top-color: #ffe94e; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- Hand interact ---- */
+  .hand-interact { position: relative; }
+
+  /* ---- Pill info ---- */
+  .info-pill {
+    background: rgba(0,0,0,0.45);
+    border: 2px solid rgba(255,255,255,0.25);
+    border-radius: 20px;
+    backdrop-filter: blur(6px);
+    color: white;
+    font-family: 'Mali', cursive;
+    font-size: 0.8rem;
+    padding: 4px 12px;
+  }
+
+  /* ---- Title glow ---- */
+  .title-glow {
+    text-shadow: 0 0 20px rgba(255,233,78,0.8), 0 0 40px rgba(255,150,0,0.5), 0 4px 8px rgba(0,0,0,0.5);
+  }
+
+  @media (max-height: 600px) {
+    #ui-layer { padding: 6px; gap: 4px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════
+     SCREEN 1: LOADING
+════════════════════════════════════════ -->
+<div id="screen-loading" class="screen grad-bg">
+  <div class="stars" id="stars-loading"></div>
+  <div class="relative z-10 flex flex-col items-center gap-6 px-6 text-center">
+    <div style="font-size:4rem">🤖</div>
+    <h1 class="text-white text-3xl font-bold title-glow">คณิตคิดเลขเร็ว AR</h1>
+    <div class="loading-ring"></div>
+    <p class="text-yellow-300 text-lg font-semibold">กำลังโหลดกล้องและ AI...</p>
+    <div class="question-card p-4 max-w-sm w-full">
+      <p class="text-white text-sm leading-relaxed">
+        📷 <strong>ขั้นตอน:</strong><br>
+        1. กดอนุญาตให้เว็บไซต์ใช้กล้อง<br>
+        2. ยกมือขึ้นให้กล้องเห็น<br>
+        3. ใช้ <strong>นิ้วชี้</strong> ชี้ที่ปุ่มค้างไว้ 1 วินาที<br>
+        4. แค่นี้ก็เล่นได้แล้ว! 🎉
+      </p>
+    </div>
+    <p id="loading-status" class="text-blue-200 text-sm">กำลังเริ่มระบบกล้อง...</p>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SCREEN 2: START
+════════════════════════════════════════ -->
+<div id="screen-start" class="screen hidden grad-bg">
+  <div class="stars" id="stars-start"></div>
+  <div class="relative z-10 flex flex-col items-center gap-5 px-6 text-center w-full max-w-lg">
+    <div style="font-size:4.5rem; animation: cursorPulse 2s infinite">🧮</div>
+    <h1 class="text-white font-bold title-glow" style="font-size:clamp(1.8rem,6vw,2.8rem); line-height:1.2">
+      คณิตคิดเลขเร็ว<br><span class="text-yellow-300">✨ AR Edition ✨</span>
+    </h1>
+    <p class="text-blue-200 text-base">5 ข้อ ⚡ บวก ลบ คูณ หาร ⚡ ใช้นิ้วชี้เล่น!</p>
+    <div class="question-card p-4 w-full text-sm text-white">
+      <div class="flex justify-around">
+        <div class="flex flex-col items-center gap-1">
+          <span style="font-size:2rem">☝️</span>
+          <span class="text-yellow-300 font-semibold">ชี้ปุ่ม</span>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+          <span style="font-size:2rem">⏳</span>
+          <span class="text-yellow-300 font-semibold">ค้าง 1 วิ</span>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+          <span style="font-size:2rem">✅</span>
+          <span class="text-yellow-300 font-semibold">เลือก!</span>
+        </div>
+      </div>
+    </div>
+    <button id="btn-start" class="jelly-btn btn-yellow hand-interact w-full py-4 text-2xl">
+      🚀 เริ่มเล่นเลย!
+    </button>
+    <div class="info-pill">กล้องพร้อมแล้ว • MediaPipe AI 🤖</div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SCREEN 3: GAME (AR)
+════════════════════════════════════════ -->
+<div id="screen-game" class="screen hidden">
+  <div id="ar-container">
+    <video id="webcam" autoplay muted playsinline></video>
+    <canvas id="overlay-canvas"></canvas>
+    <div id="cursor-dot">✨</div>
+
+    <div id="ui-layer">
+      <!-- Top bar -->
+      <div class="flex items-center justify-between gap-2 flex-shrink-0">
+        <div class="score-badge flex items-center gap-2 px-3 py-1.5">
+          <span class="text-yellow-300 text-sm font-bold">⭐ คะแนน</span>
+          <span id="score-display" class="text-white text-xl font-bold">0</span>
+        </div>
+        <div class="flex gap-1.5" id="progress-dots"></div>
+        <div class="score-badge px-3 py-1.5">
+          <span id="q-counter" class="text-white text-sm font-bold">ข้อ 1/5</span>
+        </div>
+      </div>
+
+      <!-- Question card -->
+      <div class="question-card p-3 flex-shrink-0 text-center">
+        <p class="text-white text-xs mb-1 opacity-70">โจทย์คำถาม 🤔</p>
+        <p id="question-text" class="text-white font-bold" style="font-size:clamp(1.6rem,5vw,2.6rem); line-height:1.2">
+          ? + ? = ?
+        </p>
+      </div>
+
+      <!-- Answer buttons grid -->
+      <div id="answers-grid" class="grid grid-cols-2 gap-2 flex-1 min-h-0">
+        <!-- filled by JS -->
+      </div>
+
+      <!-- Hint -->
+      <div class="flex justify-center flex-shrink-0 pb-1">
+        <div class="info-pill">☝️ ชี้นิ้วค้างที่ปุ่มเพื่อเลือก</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════
+     SCREEN 4: RESULT
+════════════════════════════════════════ -->
+<div id="screen-result" class="screen hidden grad-bg">
+  <div class="stars" id="stars-result"></div>
+  <div class="relative z-10 flex flex-col items-center gap-5 px-6 text-center w-full max-w-md">
+    <div id="result-stars" class="flex gap-2 justify-center"></div>
+    <h2 class="text-white font-bold title-glow" style="font-size:clamp(2rem,7vw,3rem)">🎉 จบแล้ว!</h2>
+    <div class="question-card p-5 w-full">
+      <p class="text-blue-200 text-base mb-2">คะแนนรวมของคุณ</p>
+      <p id="final-score" class="font-bold text-yellow-300 title-glow" style="font-size:clamp(2.5rem,10vw,4rem)">0</p>
+      <p id="result-msg" class="text-white text-base mt-2">ทำได้ดีมาก!</p>
+    </div>
+    <div class="flex gap-3 w-full">
+      <button id="btn-play-again" class="jelly-btn btn-green hand-interact flex-1 py-3 text-lg">
+        🔄 เล่นอีกครั้ง
+      </button>
+      <button id="btn-home" class="jelly-btn btn-purple hand-interact flex-1 py-3 text-lg">
+        🏠 หน้าหลัก
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════ -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+<script>
+// ════════════════════════════════════════
+// STARS BACKGROUND GENERATOR
+// ════════════════════════════════════════
+function createStars(containerId, count = 60) {
+  const c = document.getElementById(containerId);
+  if (!c) return;
+  for (let i = 0; i < count; i++) {
+    const s = document.createElement('div');
+    s.className = 'star';
+    const size = Math.random() * 3 + 1;
+    s.style.cssText = `
+      left:${Math.random()*100}%;
+      top:${Math.random()*100}%;
+      width:${size}px; height:${size}px;
+      --d:${(Math.random()*2+1).toFixed(1)}s;
+      animation-delay:${(Math.random()*3).toFixed(1)}s;
+    `;
+    c.appendChild(s);
+  }
+}
+createStars('stars-loading', 40);
+createStars('stars-start', 60);
+createStars('stars-result', 60);
+
+// ════════════════════════════════════════
+// SCREEN MANAGEMENT
+// ════════════════════════════════════════
+const screens = {
+  loading: document.getElementById('screen-loading'),
+  start:   document.getElementById('screen-start'),
+  game:    document.getElementById('screen-game'),
+  result:  document.getElementById('screen-result'),
+};
+function showScreen(name) {
+  Object.entries(screens).forEach(([k, el]) => {
+    el.classList.toggle('hidden', k !== name);
+  });
+}
+
+// ════════════════════════════════════════
+// AUDIO ENGINE (Tone.js)
+// ════════════════════════════════════════
+let synth, melodySynth, toneSfx;
+
+function initAudio() {
+  try {
+    synth = new Tone.Synth({
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.01, decay: 0.1, sustain: 0.3, release: 0.3 }
+    }).toDestination();
+    melodySynth = new Tone.PolySynth(Tone.Synth).toDestination();
+    melodySynth.set({ oscillator: { type: 'sine' }, envelope: { attack: 0.05, decay: 0.2, sustain: 0.4, release: 0.6 } });
+  } catch(e) { console.warn('Audio init error', e); }
+}
+
+function playCorrect() {
+  try {
+    Tone.start();
+    if (!synth) initAudio();
+    const now = Tone.now();
+    synth.triggerAttackRelease('C5', '16n', now);
+    synth.triggerAttackRelease('E5', '16n', now + 0.1);
+    synth.triggerAttackRelease('G5', '16n', now + 0.2);
+    synth.triggerAttackRelease('C6', '8n',  now + 0.3);
+  } catch(e) {}
+}
+
+function playWrong() {
+  try {
+    Tone.start();
+    if (!synth) initAudio();
+    const now = Tone.now();
+    synth.triggerAttackRelease('D3', '16n', now);
+    synth.triggerAttackRelease('C3', '8n',  now + 0.15);
+  } catch(e) {}
+}
+
+function playHover() {
+  try {
+    Tone.start();
+    if (!synth) initAudio();
+    synth.triggerAttackRelease('A4', '32n', Tone.now());
+  } catch(e) {}
+}
+
+function playComplete() {
+  try {
+    Tone.start();
+    if (!melodySynth) initAudio();
+    const now = Tone.now();
+    const melody = ['C4','E4','G4','C5','E5','G5','C6'];
+    melody.forEach((n, i) => {
+      melodySynth.triggerAttackRelease(n, '8n', now + i * 0.15);
+    });
+    melodySynth.triggerAttackRelease(['C4','E4','G4','C5'], '2n', now + melody.length * 0.15 + 0.1);
+  } catch(e) {}
+}
+
+function playClick() {
+  try {
+    Tone.start();
+    if (!synth) initAudio();
+    synth.triggerAttackRelease('G4', '16n', Tone.now());
+  } catch(e) {}
+}
+
+// ════════════════════════════════════════
+// QUESTION POOL - 50 questions
+// ════════════════════════════════════════
+function generateQuestionPool() {
+  const pool = [];
+  const ops = ['+', '-', '×', '÷'];
+  const used = new Set();
+
+  function makeQ(a, b, op) {
+    let q, ans;
+    if (op === '+') { q = `${a} + ${b} = ?`; ans = a + b; }
+    else if (op === '-') { if (a < b) [a,b]=[b,a]; q = `${a} - ${b} = ?`; ans = a - b; }
+    else if (op === '×') { q = `${a} × ${b} = ?`; ans = a * b; }
+    else {
+      // ensure clean division
+      const product = a * b;
+      q = `${product} ÷ ${a} = ?`; ans = b;
+      a = product;
+    }
+    const key = q;
+    if (used.has(key)) return null;
+    used.add(key);
+    return { question: q, answer: ans };
+  }
+
+  // Addition: 0-20
+  for (let i = 0; i < 15 && pool.length < 15; i++) {
+    const a = Math.floor(Math.random()*11)+1;
+    const b = Math.floor(Math.random()*11)+1;
+    const q = makeQ(a, b, '+');
+    if (q) pool.push(q);
+  }
+  // Force some
+  const addPairs = [[3,5],[7,8],[12,9],[15,6],[11,11],[4,13],[9,7],[6,14]];
+  addPairs.forEach(([a,b]) => { const q = makeQ(a,b,'+'); if(q) pool.push(q); });
+
+  // Subtraction
+  const subPairs = [[15,7],[20,8],[18,9],[12,5],[16,7],[14,6],[19,11],[13,4]];
+  subPairs.forEach(([a,b]) => { const q = makeQ(a,b,'-'); if(q) pool.push(q); });
+
+  // Multiplication
+  for (let a = 2; a <= 9; a++) {
+    for (let b = 2; b <= 9; b++) {
+      if (pool.length >= 38) break;
+      const q = makeQ(a, b, '×');
+      if (q) pool.push(q);
+    }
+  }
+
+  // Division
+  const divPairs = [[2,4],[3,6],[4,8],[5,7],[6,9],[3,7],[2,9],[4,6]];
+  divPairs.forEach(([a,b]) => { const q = makeQ(a,b,'÷'); if(q) pool.push(q); });
+
+  // Fill to 50 if needed
+  while (pool.length < 50) {
+    const a = Math.floor(Math.random()*10)+2;
+    const b = Math.floor(Math.random()*10)+2;
+    const op = ops[Math.floor(Math.random()*2)];
+    const q = makeQ(a, b, op);
+    if (q) pool.push(q);
+  }
+
+  return pool.slice(0, 50);
+}
+
+// Shuffle
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length-1; i > 0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]] = [a[j],a[i]];
+  }
+  return a;
+}
+
+// Generate wrong answers
+function generateChoices(answer) {
+  const choices = new Set([answer]);
+  let tries = 0;
+  while (choices.size < 4 && tries < 100) {
+    tries++;
+    const offset = Math.floor(Math.random()*10)+1;
+    const sign = Math.random() < 0.5 ? 1 : -1;
+    let w = answer + sign * offset;
+    if (w < 0) w = answer + offset;
+    if (w !== answer) choices.add(w);
+  }
+  return shuffle([...choices]);
+}
+
+// ════════════════════════════════════════
+// GAME STATE
+// ════════════════════════════════════════
+const QUESTIONS_PER_ROUND = 5;
+const HOVER_DURATION = 1200; // ms
+
+let questionPool = [];
+let roundQuestions = [];
+let currentQIndex = 0;
+let score = 0;
+let answered = false;
+
+const BTN_COLORS = ['btn-yellow', 'btn-cyan', 'btn-pink', 'btn-purple'];
+
+// ════════════════════════════════════════
+// SPARKLE EFFECT
+// ════════════════════════════════════════
+function spawnSparkles(el) {
+  const rect = el.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const emojis = ['⭐','✨','💫','🌟','🎉'];
+  for (let i = 0; i < 8; i++) {
+    const sp = document.createElement('div');
+    sp.className = 'sparkle';
+    sp.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    const angle = (Math.PI * 2 / 8) * i;
+    const dist = 60 + Math.random() * 40;
+    const x = cx + Math.cos(angle) * dist;
+    const y = cy + Math.sin(angle) * dist;
+    sp.style.left = x + 'px';
+    sp.style.top = y + 'px';
+    sp.style.animationDelay = (Math.random()*0.2) + 's';
+    document.body.appendChild(sp);
+    setTimeout(() => sp.remove(), 1000);
+  }
+}
+
+// ════════════════════════════════════════
+// CONFETTI
+// ════════════════════════════════════════
+function launchConfetti() {
+  const emojis = ['⭐','🎉','🎈','🍬','✨','🌟','💫','🏆','🎊','🦄'];
+  for (let i = 0; i < 40; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.textContent = emojis[Math.floor(Math.random()*emojis.length)];
+    const dur = (1.5 + Math.random() * 2).toFixed(1);
+    const delay = (Math.random() * 1.5).toFixed(1);
+    const rot = (Math.random()*720 - 360).toFixed(0) + 'deg';
+    el.style.cssText = `
+      left:${Math.random()*100}vw;
+      top:-60px;
+      font-size:${1.2+Math.random()*1.2}rem;
+      --dur:${dur}s; --delay:${delay}s; --rot:${rot};
+      animation-delay: ${delay}s;
+    `;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), (parseFloat(dur) + parseFloat(delay) + 0.5) * 1000);
+  }
+}
+
+// ════════════════════════════════════════
+// PROGRESS DOTS
+// ════════════════════════════════════════
+function renderProgressDots() {
+  const container = document.getElementById('progress-dots');
+  container.innerHTML = '';
+  for (let i = 0; i < QUESTIONS_PER_ROUND; i++) {
+    const dot = document.createElement('div');
+    dot.className = 'progress-dot';
+    if (i < currentQIndex) dot.classList.add('done');
+    else if (i === currentQIndex) dot.classList.add('active');
+    container.appendChild(dot);
+  }
+}
+
+// ════════════════════════════════════════
+// RESULT STARS
+// ════════════════════════════════════════
+function renderResultStars(sc, max) {
+  const container = document.getElementById('result-stars');
+  container.innerHTML = '';
+  const pct = sc / max;
+  const stars = pct === 1 ? 3 : pct >= 0.6 ? 2 : 1;
+  for (let i = 0; i < 3; i++) {
+    const s = document.createElement('div');
+    s.className = 'result-star';
+    s.style.animationDelay = (i * 0.15) + 's';
+    s.textContent = i < stars ? '⭐' : '☆';
+    s.style.color = i < stars ? '#ffe94e' : 'rgba(255,255,255,0.3)';
+    if (i >= stars) s.style.filter = 'grayscale(1)';
+    container.appendChild(s);
+  }
+}
+
+// ════════════════════════════════════════
+// SHOW QUESTION
+// ════════════════════════════════════════
+function showQuestion() {
+  answered = false;
+  const q = roundQuestions[currentQIndex];
+  document.getElementById('question-text').textContent = q.question;
+  document.getElementById('q-counter').textContent = `ข้อ ${currentQIndex+1}/${QUESTIONS_PER_ROUND}`;
+  renderProgressDots();
+
+  const choices = generateChoices(q.answer);
+  const grid = document.getElementById('answers-grid');
+  grid.innerHTML = '';
+
+  choices.forEach((choice, i) => {
+    const btn = document.createElement('button');
+    btn.className = `jelly-btn ${BTN_COLORS[i]} hand-interact w-full h-full text-3xl font-bold`;
+    btn.style.minHeight = '60px';
+    btn.style.maxHeight = '120px';
+    btn.textContent = choice;
+    btn.dataset.value = choice;
+
+    // Attach hover ring
+    attachHoverRing(btn);
+
+    btn.addEventListener('click', () => handleAnswer(choice, q.answer, btn));
+    grid.appendChild(btn);
+  });
+
+  // Update hover ring tracking for new buttons
+  rebuildInteractables();
+}
+
+// ════════════════════════════════════════
+// HANDLE ANSWER
+// ════════════════════════════════════════
+function handleAnswer(chosen, correct, btn) {
+  if (answered) return;
+  answered = true;
+  cancelAllHovers();
+
+  if (chosen === correct) {
+    score += 20;
+    document.getElementById('score-display').textContent = score;
+    btn.classList.add('anim-correct');
+    spawnSparkles(btn);
+    playCorrect();
+    setTimeout(() => { btn.classList.remove('anim-correct'); nextQuestion(); }, 700);
+  } else {
+    btn.classList.add('anim-wrong');
+    playWrong();
+    // Flash correct
+    const allBtns = document.querySelectorAll('#answers-grid button');
+    allBtns.forEach(b => {
+      if (parseInt(b.dataset.value) === correct) {
+        b.style.outline = '4px solid #4eff91';
+        b.style.outlineOffset = '2px';
+      }
+    });
+    setTimeout(() => { btn.classList.remove('anim-wrong'); nextQuestion(); }, 900);
+  }
+}
+
+function nextQuestion() {
+  currentQIndex++;
+  if (currentQIndex < QUESTIONS_PER_ROUND) {
+    showQuestion();
+  } else {
+    endGame();
+  }
+}
+
+function endGame() {
+  const maxScore = QUESTIONS_PER_ROUND * 20;
+  document.getElementById('final-score').textContent = score + ' / ' + maxScore;
+  const pct = score / maxScore;
+  const msgs = [
+    ['💪 ฝึกต่อไปนะ!', 'ลองใหม่อีกครั้งได้เลย'],
+    ['😊 ทำได้ดี!', 'คุณเก่งขึ้นแล้ว'],
+    ['🌟 เยี่ยมมาก!', 'เก่งมากเลยนะ'],
+    ['🏆 สุดยอด!', 'ได้คะแนนเต็มเลย!']
+  ];
+  const msgIdx = pct === 1 ? 3 : pct >= 0.8 ? 2 : pct >= 0.6 ? 1 : 0;
+  document.getElementById('result-msg').textContent = msgs[msgIdx][0] + ' ' + msgs[msgIdx][1];
+  renderResultStars(score, maxScore);
+  showScreen('result');
+  launchConfetti();
+  playComplete();
+  rebuildInteractables();
+}
+
+function startGame() {
+  score = 0;
+  currentQIndex = 0;
+  document.getElementById('score-display').textContent = '0';
+  questionPool = generateQuestionPool();
+  roundQuestions = shuffle(questionPool).slice(0, QUESTIONS_PER_ROUND);
+  showScreen('game');
+  showQuestion();
+}
+
+// ════════════════════════════════════════
+// HOVER-TO-CLICK SYSTEM
+// ════════════════════════════════════════
+let interactables = [];
+let hoverState = {
+  el: null,
+  startTime: null,
+  timer: null,
+  svgCircle: null,
+  ring: null,
+};
+
+function attachHoverRing(btn) {
+  // Create ring container
+  const ring = document.createElement('div');
+  ring.className = 'hover-ring';
+  ring.innerHTML = `
+    <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="50" cy="50" r="46"
+        fill="none"
+        stroke="rgba(255,255,255,0.9)"
+        stroke-width="6"
+        stroke-dasharray="289"
+        stroke-dashoffset="289"
+        stroke-linecap="round"
+        transform="rotate(-90 50 50)"
+        class="progress-circle"
+        style="transition:none;filter:drop-shadow(0 0 6px #ffe94e);"
+      />
+    </svg>
+  `;
+  btn.appendChild(ring);
+  btn._hoverRing = ring;
+}
+
+function rebuildInteractables() {
+  interactables = Array.from(document.querySelectorAll('.hand-interact'));
+}
+
+function cancelAllHovers() {
+  if (hoverState.el) {
+    if (hoverState.timer) { clearTimeout(hoverState.timer); hoverState.timer = null; }
+    if (hoverState.ring) {
+      const circle = hoverState.ring.querySelector('.progress-circle');
+      if (circle) circle.style.strokeDashoffset = '289';
+    }
+    hoverState.el.style.transform = '';
+    hoverState.el = null;
+    hoverState.startTime = null;
+  }
+}
+
+function updateHoverRing(el, progress) {
+  if (!el || !el._hoverRing) return;
+  const circle = el._hoverRing.querySelector('.progress-circle');
+  if (!circle) return;
+  const offset = 289 * (1 - progress);
+  circle.style.strokeDashoffset = offset;
+}
+
+// ════════════════════════════════════════
+// MEDIAPIPE HANDS
+// ════════════════════════════════════════
+const videoEl = document.getElementById('webcam');
+const canvasEl = document.getElementById('overlay-canvas');
+const ctx = canvasEl.getContext('2d');
+const cursorDot = document.getElementById('cursor-dot');
+
+let lastFingerX = -1, lastFingerY = -1;
+let frameCount = 0;
+let hoverRafId = null;
+
+function onHandResults(results) {
+  // Resize canvas
+  canvasEl.width = videoEl.videoWidth || canvasEl.offsetWidth;
+  canvasEl.height = videoEl.videoHeight || canvasEl.offsetHeight;
+
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+
+  if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    const hand = results.multiHandLandmarks[0];
+
+    // Draw skeleton
+    drawConnectors(ctx, hand, HAND_CONNECTIONS, { color: 'rgba(0,220,255,0.7)', lineWidth: 3 });
+    drawLandmarks(ctx, hand, { color: 'rgba(255,255,255,0.85)', fillColor: 'rgba(0,150,255,0.5)', radius: 4 });
+
+    // Index fingertip (landmark 8)
+    const tip = hand[8];
+    // Mirror X because video is mirrored
+    const fx = (1 - tip.x) * canvasEl.offsetWidth;
+    const fy = tip.y * canvasEl.offsetHeight;
+    lastFingerX = fx;
+    lastFingerY = fy;
+
+    // Show cursor
+    cursorDot.style.display = 'block';
+    cursorDot.style.left = fx + 'px';
+    cursorDot.style.top = fy + 'px';
+
+    // Hover detection
+    processHover(fx, fy);
+  } else {
+    cursorDot.style.display = 'none';
+    cancelAllHovers();
+  }
+}
+
+let _hoverAnimFrame = null;
+function processHover(fx, fy) {
+  const hit = findHitElement(fx, fy);
+
+  if (!hit) {
+    cancelAllHovers();
+    return;
+  }
+
+  if (hoverState.el !== hit) {
+    cancelAllHovers();
+    hoverState.el = hit;
+    hoverState.startTime = performance.now();
+    playHover();
+    hoverState.el.style.transform = 'scale(1.06)';
+    // Start animation loop
+    animateHoverRing();
+  }
+}
+
+function animateHoverRing() {
+  if (_hoverAnimFrame) cancelAnimationFrame(_hoverAnimFrame);
+  function frame() {
+    if (!hoverState.el || !hoverState.startTime) return;
+    const elapsed = performance.now() - hoverState.startTime;
+    const progress = Math.min(elapsed / HOVER_DURATION, 1);
+    updateHoverRing(hoverState.el, progress);
+
+    if (progress >= 1) {
+      // Trigger click!
+      const el = hoverState.el;
+      cancelAllHovers();
+      el.style.transform = '';
+      el.click();
+    } else {
+      _hoverAnimFrame = requestAnimationFrame(frame);
+    }
+  }
+  _hoverAnimFrame = requestAnimationFrame(frame);
+}
+
+function findHitElement(fx, fy) {
+  for (const el of interactables) {
+    const rect = el.getBoundingClientRect();
+    if (fx >= rect.left && fx <= rect.right && fy >= rect.top && fy <= rect.bottom) {
+      return el;
+    }
+  }
+  return null;
+}
+
+// ════════════════════════════════════════
+// MEDIAPIPE INIT
+// ════════════════════════════════════════
+async function initMediaPipe() {
+  const statusEl = document.getElementById('loading-status');
+  try {
+    statusEl.textContent = 'กำลังขอสิทธิ์กล้อง...';
+
+    const hands = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 0,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence: 0.6,
+    });
+
+    hands.onResults(onHandResults);
+
+    statusEl.textContent = 'กำลังเปิดกล้อง...';
+
+    const camera = new Camera(videoEl, {
+      onFrame: async () => {
+        await hands.send({ image: videoEl });
+      },
+      width: 640,
+      height: 480
+    });
+
+    await camera.start();
+    statusEl.textContent = '✅ กล้องพร้อมแล้ว! กำลังเข้าสู่หน้าหลัก...';
+
+    setTimeout(() => {
+      showScreen('start');
+      rebuildInteractables();
+    }, 1200);
+
+  } catch (err) {
+    console.error('MediaPipe error:', err);
+    statusEl.textContent = '❌ ไม่สามารถเปิดกล้องได้ กดปุ่มด้านล่างเพื่อดำเนินต่อ';
+
+    // Fallback button
+    const fallbackBtn = document.createElement('button');
+    fallbackBtn.className = 'jelly-btn btn-yellow mt-4 px-8 py-3 text-xl';
+    fallbackBtn.textContent = '▶ เล่นแบบไม่มีกล้อง';
+    fallbackBtn.onclick = () => {
+      showScreen('start');
+      rebuildInteractables();
+      setupMouseFallback();
+    };
+    document.getElementById('screen-loading').querySelector('.relative').appendChild(fallbackBtn);
+  }
+}
+
+// ════════════════════════════════════════
+// MOUSE FALLBACK
+// ════════════════════════════════════════
+function setupMouseFallback() {
+  // For no-camera mode, use mouse as cursor
+  document.addEventListener('mousemove', (e) => {
+    cursorDot.style.display = 'block';
+    cursorDot.style.left = e.clientX + 'px';
+    cursorDot.style.top = e.clientY + 'px';
+    processHover(e.clientX, e.clientY);
+  });
+}
+
+// ════════════════════════════════════════
+// CANVAS RESIZE
+// ════════════════════════════════════════
+function resizeCanvas() {
+  const container = document.getElementById('ar-container');
+  if (!container) return;
+  canvasEl.width = container.offsetWidth;
+  canvasEl.height = container.offsetHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ════════════════════════════════════════
+// BUTTON CLICK HANDLERS
+// ════════════════════════════════════════
+document.getElementById('btn-start').addEventListener('click', () => {
+  playClick();
+  startGame();
+});
+document.getElementById('btn-play-again').addEventListener('click', () => {
+  playClick();
+  startGame();
+});
+document.getElementById('btn-home').addEventListener('click', () => {
+  playClick();
+  showScreen('start');
+  rebuildInteractables();
+});
+
+// Attach hover rings to static buttons
+document.querySelectorAll('.hand-interact').forEach(btn => {
+  if (!btn._hoverRing) attachHoverRing(btn);
+});
+
+// ════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════
+showScreen('loading');
+initAudio();
+initMediaPipe();
+rebuildInteractables();
+
+// Prevent rubber-banding on mobile
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
